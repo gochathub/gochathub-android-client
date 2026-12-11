@@ -22,6 +22,7 @@ tags:
   - name: devices
   - name: webhooks
   - name: integrations
+  - name: admin
   - name: health
 
 paths:
@@ -1029,6 +1030,364 @@ paths:
         "204":
           description: Declined
 
+  /admin/ui-settings:
+    get:
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      operationId: getUISettings
+      description: Admin only (ADR-027). The instance-wide default layout; `modern` until set.
+      responses:
+        "200":
+          description: Current settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UISettings"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      operationId: putUISettings
+      description: Admin only (ADR-027). Takes effect for users whose `layout` is `instance`, on their next preferences load.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UISettings"
+      responses:
+        "200":
+          description: Saved settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UISettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/mail-settings:
+    get:
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      operationId: getMailSettings
+      description: >
+        Admin only (ADR-026). Every supported mail provider with its form
+        fields, saved non-secret values and `has_secret` flags (secrets are
+        write-only), plus which one is active.
+      responses:
+        "200":
+          description: Current settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MailSettings"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      operationId: setActiveMailProvider
+      description: >
+        Switch the active provider, or turn mail off with an empty `active`.
+        The provider must already be fully configured (400 otherwise). Saved
+        configurations of other providers are kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [active]
+              properties:
+                active:
+                  type: string
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MailSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/mail-settings/{provider}:
+    parameters:
+      - in: path
+        name: provider
+        required: true
+        schema:
+          type: string
+          enum: [postmark, ses, mailgun, sendgrid, resend, brevo, smtp]
+    put:
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      operationId: saveMailProvider
+      description: >
+        Save one provider's configuration. Secret fields left empty keep the
+        stored value; `activate` also makes it the active provider. 400 when
+        the server has no `SECRETS_KEY` (it seals the credentials).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveMailProviderRequest"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MailSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      operationId: clearMailProvider
+      description: Wipe the provider's stored credentials; deactivates it if active.
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MailSettings"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/mail-settings/test:
+    post:
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      operationId: testMailSettings
+      description: >
+        Send a test message through the saved settings. A delivery failure is
+        a 400 whose message carries the SMTP error (admin only).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to:
+                  type: string
+      responses:
+        "204":
+          description: Sent
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/signup-invites:
+    get:
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      operationId: listSignupInvites
+      description: >
+        Admin only (ADR-026). 404 until an admin has saved mail settings.
+        Newest first, at most 200.
+      responses:
+        "200":
+          description: Signup invites
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SignupInvite"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      operationId: createSignupInvite
+      description: >
+        Email an invite link (valid 7 days). Inviting an email that already has
+        an open invite re-keys it (resend). 409 when the email already belongs
+        to an account; 502 `mail_failed` when the invite was saved but the
+        email could not be sent (use resend).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSignupInviteRequest"
+      responses:
+        "201":
+          description: Invite created and emailed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignupInvite"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The email already belongs to an account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Invite saved, email delivery failed (`mail_failed`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /admin/signup-invites/{inviteId}/resend:
+    parameters:
+      - in: path
+        name: inviteId
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      operationId: resendSignupInvite
+      description: Rotate the token (the old link dies), reset expiry, email again.
+      responses:
+        "200":
+          description: Resent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignupInvite"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          description: Email delivery failed (`mail_failed`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /admin/signup-invites/{inviteId}:
+    parameters:
+      - in: path
+        name: inviteId
+        required: true
+        schema:
+          type: string
+    delete:
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      operationId: revokeSignupInvite
+      responses:
+        "204":
+          description: Revoked
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /signup/lookup:
+    post:
+      tags: [auth]
+      security: []
+      operationId: signupLookup
+      description: >
+        Validate an invite token (from the emailed link's `#token=` fragment)
+        and return the invited email. Unknown, expired, used and revoked
+        tokens are indistinguishable (404). Shares the login rate limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupLookupRequest"
+      responses:
+        "200":
+          description: Live invite
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email]
+                properties:
+                  email:
+                    type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /signup:
+    post:
+      tags: [auth]
+      security: []
+      operationId: signup
+      description: >
+        Consume an invite token and create the account (role `user`, email
+        taken from the invite), then sign in like `/auth/login` (cookie set).
+        Any validation failure leaves the token usable. Password: 12-128
+        characters.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupRequest"
+      responses:
+        "200":
+          description: Account created and signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          description: Turnstile token missing or rejected (`captcha_failed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Username unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
   /attachments:
     post:
       tags: [attachments]
@@ -1923,7 +2282,7 @@ components:
 
     Preferences:
       type: object
-      required: [last_seen_visible, read_receipts, allow_group_invites, allow_private_messages, spellcheck_enabled, spellcheck_words, primary_color]
+      required: [last_seen_visible, read_receipts, allow_group_invites, allow_private_messages, spellcheck_enabled, spellcheck_words, primary_color, layout]
       properties:
         last_seen_visible:
           type: boolean
@@ -1947,6 +2306,25 @@ components:
             Accent color, one of the supported swatches. Clients derive
             dark-mode shades and derived palette steps from this hex. The
             default "#4f46e5" is returned when unset/reset.
+        layout:
+          type: string
+          enum: [instance, modern, classic]
+          description: >-
+            Interface layout. `instance` (default) follows the admin default
+            (`instance_layout`); `modern` / `classic` override it.
+        instance_layout:
+          type: string
+          enum: [modern, classic]
+          readOnly: true
+          description: Admin default layout (`/admin/ui-settings`); read-only, `modern` until set.
+
+    UISettings:
+      type: object
+      required: [default_layout]
+      properties:
+        default_layout:
+          type: string
+          enum: [modern, classic]
 
     UpdatePreferencesRequest:
       description: Partial update; omitted fields keep current values.
@@ -1972,6 +2350,9 @@ components:
           description: >-
             Empty string resets to the default (#4f46e5); any other value must
             be one of the supported swatch hexes (rejected with 400 validation).
+        layout:
+          type: string
+          enum: [instance, modern, classic]
       minProperties: 1
 
     AddContactRequest:
@@ -2072,6 +2453,27 @@ components:
         unread_count:
           type: integer
           description: Unread (un-read receipts) for the caller; present on room lists.
+        last_message:
+          type: object
+          description: Room lists only. Newest non-deleted message, for the sidebar row; absent in empty rooms.
+          required: [id, author_id, author_name, body, has_attachment, created_at]
+          properties:
+            id: { type: string }
+            author_id: { type: string }
+            author_name: { type: string }
+            body: { type: string, description: Truncated to 200 characters. }
+            has_attachment: { type: boolean }
+            created_at: { type: string, format: date-time }
+        first_unread_message_id:
+          type: string
+          description: Room lists only. Oldest message the caller has not read; absent when none (position for an "unread messages" divider).
+        peer_online:
+          type: boolean
+          description: >
+            Room lists, direct rooms only. True when the peer is connected and
+            has `last_seen_visible` on; absent otherwise (offline, unknown or
+            hidden are indistinguishable). Live changes arrive as
+            `presence.changed`.
         source:
           type: string
           description: >
@@ -2330,6 +2732,149 @@ components:
       properties:
         user_id:
           type: string
+
+    MailField:
+      type: object
+      required: [name, label, secret, required]
+      properties:
+        name:
+          type: string
+        label:
+          type: string
+        help:
+          type: string
+        secret:
+          type: boolean
+          description: Write-only; never returned, only `has_secret`.
+        required:
+          type: boolean
+        default:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+          description: Non-empty means a select.
+
+    MailProvider:
+      type: object
+      required: [id, label, fields, values, has_secret, configured]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/MailField"
+        values:
+          type: object
+          additionalProperties:
+            type: string
+          description: Saved non-secret values (field defaults filled in).
+        has_secret:
+          type: object
+          additionalProperties:
+            type: boolean
+        configured:
+          type: boolean
+          description: Every required field is saved.
+
+    MailSettings:
+      type: object
+      required: [active, providers, encryption_available]
+      properties:
+        active:
+          type: string
+          description: Provider id; empty means mail (and signup invites) are off.
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/MailProvider"
+        encryption_available:
+          type: boolean
+          description: False when the server has no SECRETS_KEY; nothing can be saved.
+
+    SaveMailProviderRequest:
+      type: object
+      required: [values]
+      properties:
+        values:
+          type: object
+          additionalProperties:
+            type: string
+          description: Field name to value; an empty secret keeps the stored one.
+        activate:
+          type: boolean
+
+    CreateSignupInviteRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+
+    SignupInvite:
+      type: object
+      required: [id, email, status, invited_by, created_at, last_sent_at, expires_at, used_at]
+      description: Admin view; the token is never returned.
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        status:
+          type: string
+          enum: [open, used, revoked, expired]
+        invited_by:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        last_sent_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        used_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    SignupLookupRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+
+    SignupRequest:
+      type: object
+      required: [token, username, display_name, password]
+      properties:
+        token:
+          type: string
+        username:
+          type: string
+          pattern: "^[a-z0-9_.-]{1,64}$"
+        display_name:
+          type: string
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+        timezone:
+          type: string
+          description: IANA zone name; optional.
+        primary_color:
+          type: string
+          description: One of the accent swatches (see Preferences); optional.
+        turnstile_token:
+          type: string
+          description: Required when the server has Turnstile enabled.
 
     CreateInviteRequest:
       type: object
