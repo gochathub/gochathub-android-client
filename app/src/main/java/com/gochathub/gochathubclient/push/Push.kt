@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.util.Base64
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.gochathub.gochathubclient.MainActivity
 import com.gochathub.gochathubclient.R
@@ -44,14 +45,18 @@ public object Push {
             ?: up.getDistributors(context).let { all ->
                 all.firstOrNull { it == PREFERRED_DISTRIBUTOR } ?: all.singleOrNull()
             }
-        if (distributor == null) return
+        if (distributor == null) {
+            Log.w(TAG, "no usable UnifiedPush distributor; push disabled")
+            return
+        }
         up.saveDistributor(context, distributor)
         scope.launch {
             try {
                 val vapid = Hub.client.vapidPublicKey()
                 up.register(context, "", vapid)
-            } catch (_: Exception) {
-                // no session yet — endpoint callbacks re-register on the next start
+            } catch (e: Exception) {
+                Log.w(TAG, "push register failed (no session yet?)", e)
+                // endpoint callbacks re-register on the next start
             }
         }
     }
@@ -88,7 +93,9 @@ public object Push {
                 } else {
                     Hub.client.renewDevice(existing, registration)
                 }
-            } catch (_: Exception) { /* resync on next app start re-registers */ }
+            } catch (e: Exception) {
+                Log.w(TAG, "device registration failed; next app start retries", e)
+            }
         }
     }
 
@@ -139,7 +146,9 @@ public object Push {
         if (deviceId.isEmpty()) return
         try {
             Hub.client.validateDevice(deviceId, token)
-        } catch (_: Exception) { /* server retries by design via mode changes */ }
+        } catch (e: Exception) {
+            Log.w(TAG, "push validation failed; server pushes stay off for this device", e)
+        }
     }
 
     private suspend fun notify(context: Context, roomId: String, messageId: String) {
@@ -149,7 +158,9 @@ public object Push {
             val title = room.name ?: message.author?.displayName ?: "goChatHub"
             if (message.deletedAt != null) return
             show(context, title, message.body, roomId)
-        } catch (_: Exception) { /* offline: resync fills it in */ }
+        } catch (e: Exception) {
+            Log.w(TAG, "could not render push for message $messageId", e)
+        }
     }
 
     private fun show(context: Context, title: String, body: String, roomId: String) {
@@ -175,6 +186,7 @@ public object Push {
         manager.notify(roomId.hashCode(), notification)
     }
 
+    private const val TAG = "GoChatPush"
     private const val CHANNEL = "messages"
     private const val PREFERRED_DISTRIBUTOR = "io.heckel.ntfy"
 }

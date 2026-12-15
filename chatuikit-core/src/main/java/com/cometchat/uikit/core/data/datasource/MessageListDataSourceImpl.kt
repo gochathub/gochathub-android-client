@@ -123,6 +123,7 @@ internal class MessageListDataSourceImpl : MessageListDataSource {
     override suspend fun markAsRead(message: BaseMessage) {
         val roomId = HubImpls.roomIdOf(message)
         if (roomId.isEmpty()) return HubImpls.unsupported("mark read (no room id)")
+        if (!Hub.appForeground) return // not seen yet; MainActivity.onStart marks the open room on return
         Hub.client.markRead(roomId, HubImpls.uuidOf(message))
         Hub.socket.read(roomId, HubImpls.uuidOf(message))
     }

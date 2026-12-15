@@ -145,12 +145,23 @@ public class MainActivity : ComponentActivity() {
     // the only delivery path, so it stays up.
     override fun onStop() {
         super.onStop()
+        Hub.appForeground = false
         if (Hub.store.deviceId.isNotEmpty()) Hub.socket.close()
     }
 
     override fun onStart() {
         super.onStart()
+        Hub.appForeground = true
         Hub.socket.connect()
+        // a chat left open in the background skipped read marks: catch up now
+        openRoomId?.let { room ->
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    Hub.client.messages(room, limit = 1).items.firstOrNull()
+                        ?.let { Hub.client.markRead(room, it.id) }
+                } catch (_: Exception) { /* next open marks it */ }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

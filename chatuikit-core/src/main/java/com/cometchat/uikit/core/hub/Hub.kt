@@ -69,6 +69,10 @@ public object Hub {
         get() = _me
         set(value) { _me = value }
 
+    /** Set by the activity (started/stopped); background chats must not mark messages read. */
+    @Volatile
+    public var appForeground: Boolean = true
+
     public fun wipe() {
         _store?.wipe()
         _socket?.close()

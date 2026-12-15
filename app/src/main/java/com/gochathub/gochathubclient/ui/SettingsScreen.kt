@@ -136,8 +136,14 @@ public fun SettingsScreen(onBackPress: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Text(
+                if (Hub.store.deviceId.isNotEmpty()) "Push is registered on this device"
+                else "Push is not registered: install a UnifiedPush distributor (ntfy) and reopen the app",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                listOf("all", "mentions", "directs", "never").forEach { option ->
+                listOf("mentions", "directs", "all", "never").forEach { option ->
                     FilterChip(
                         selected = mode == option,
                         onClick = {
@@ -148,12 +154,20 @@ public fun SettingsScreen(onBackPress: () -> Unit) {
                                 catch (_: Exception) { mode = previous }
                             }
                         },
-                        label = { Text(option, style = MaterialTheme.typography.labelMedium) }
+                        label = { Text(notifyLabel(option), style = MaterialTheme.typography.labelMedium) }
                     )
                 }
             }
         }
     }
+}
+
+// "mentions" is the server default and also covers direct messages
+private fun notifyLabel(mode: String): String = when (mode) {
+    "mentions" -> "DMs + @mentions"
+    "directs" -> "DMs only"
+    "all" -> "Everything"
+    else -> "Nothing"
 }
 
 private suspend fun savePrefs(update: UpdatePreferencesDto, set: (Preferences) -> Unit) {
