@@ -139,6 +139,20 @@ public class MainActivity : ComponentActivity() {
         }
     }
 
+    // With push registered, drop the socket in the background: the server skips
+    // push for rooms with a live subscription. Reconnecting on return makes every
+    // screen resync over REST (HubBridge.connection). Without push the socket is
+    // the only delivery path, so it stays up.
+    override fun onStop() {
+        super.onStop()
+        if (Hub.store.deviceId.isNotEmpty()) Hub.socket.close()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Hub.socket.connect()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readRoomIntent(intent)

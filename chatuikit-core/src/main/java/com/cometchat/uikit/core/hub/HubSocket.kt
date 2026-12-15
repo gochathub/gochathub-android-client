@@ -87,6 +87,12 @@ public class HubSocket(
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             socket = null
             _state.value = HubSocketState.Disconnected
+            if (response?.code == 401) {
+                // revoked session: retrying with the same token never succeeds
+                closedByUser = true
+                Hub.client.onUnauthorized?.invoke()
+                return
+            }
             scheduleReconnect()
         }
 

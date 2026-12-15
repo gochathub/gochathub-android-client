@@ -52,6 +52,11 @@ public fun ChatScreen(
     }
     DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
 
+    // leaving the chat ends the server-side "viewing" state, which suppresses push
+    DisposableEffect(roomId) {
+        onDispose { Hub.socket.unsubscribe(roomId) }
+    }
+
     LaunchedEffect(roomId) {
         try {
             val room = Hub.roomById(roomId) ?: Hub.client.room(roomId).also { Hub.rememberRoom(it) }
