@@ -58,6 +58,7 @@ public fun ChatScreen(
     }
 
     LaunchedEffect(roomId) {
+        Hub.cancelRoomNotification(roomId) // opening the chat is seeing the message
         try {
             val room = Hub.roomById(roomId) ?: Hub.client.room(roomId).also { Hub.rememberRoom(it) }
             if (room.type == "direct") {

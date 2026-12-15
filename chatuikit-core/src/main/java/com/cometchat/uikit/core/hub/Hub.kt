@@ -109,8 +109,20 @@ public object Hub {
      * membership changes drop the room's members (refetched on demand); message
      * frames keep the conversation-list preview current.
      */
+    /** Drop the room's push notification (same id scheme as the app's Push.show). */
+    public fun cancelRoomNotification(roomId: String) {
+        if (roomId.isEmpty() || !::appContext.isInitialized) return
+        appContext.getSystemService(android.app.NotificationManager::class.java)
+            ?.cancel(roomId.hashCode())
+    }
+
     public fun applyEvent(envelope: WsEnvelope) {
         when (envelope.type) {
+            // I read this room on another device: its notification is stale here
+            "room.read_state_changed" -> {
+                val reader = (envelope.data["user_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                if (reader != null && reader == meId()) envelope.roomId?.let { cancelRoomNotification(it) }
+            }
             "room.member_added", "room.member_removed" -> envelope.roomId?.let { membersCache.remove(it) }
             "message.created", "message.updated", "message.deleted" -> {
                 val dto = HubEvents.messageDtoOf(envelope) ?: return
