@@ -59,8 +59,28 @@ public data class RoomDto(
     @SerialName("created_at") val createdAt: String = "",
     @SerialName("updated_at") val updatedAt: String = "",
     @SerialName("my_role") val myRole: String? = null,
-    @SerialName("unread_count") val unreadCount: Long = 0
+    @SerialName("unread_count") val unreadCount: Long = 0,
+    /** Room lists only: the DM counterpart (no members call needed) and newest-message preview. */
+    val peer: UserDto? = null,
+    @SerialName("last_message") val lastMessage: RoomLastMessageDto? = null
 )
+
+@Serializable
+public data class RoomLastMessageDto(
+    val id: String,
+    @SerialName("author_id") val authorId: String,
+    @SerialName("author_name") val authorName: String = "",
+    val body: String = "",
+    @SerialName("has_attachment") val hasAttachment: Boolean = false,
+    @SerialName("created_at") val createdAt: String
+) {
+    /** Text-only preview as a message; attachment previews still need the full message. */
+    public fun toMessage(roomId: String): MessageDto = MessageDto(
+        id = id, roomId = roomId, authorId = authorId,
+        author = UserDto(id = authorId, username = "", displayName = authorName, role = "user"),
+        body = body, createdAt = createdAt
+    )
+}
 
 @Serializable
 public data class InviteDto(
