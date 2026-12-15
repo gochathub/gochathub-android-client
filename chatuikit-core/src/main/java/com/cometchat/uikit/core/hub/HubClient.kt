@@ -338,6 +338,11 @@ public class HubClient(store: HubSession, http: OkHttpClient = OkHttpClient()) {
         send("POST", "/devices", JSON.encodeToString(RegisterDeviceRequest.serializer(), body),
             RegisterDeviceResponseDto.serializer())
 
+    /** Delivered receipt over REST, for messages learned of outside the socket (a push). */
+    public suspend fun markDelivered(messageId: String) {
+        send("POST", "/messages/$messageId/delivered", null)
+    }
+
     public suspend fun validateDevice(deviceId: String, token: String) {
         send("POST", "/devices/$deviceId/validate",
             JSON.encodeToString(ValidateDeviceRequestDto.serializer(), ValidateDeviceRequestDto(token)))

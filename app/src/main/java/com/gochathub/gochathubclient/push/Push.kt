@@ -159,6 +159,10 @@ public object Push {
             val title = room.name ?: message.author?.displayName ?: "goChatHub"
             if (message.deletedAt != null) return
             show(context, title, message.body, roomId)
+            // the push reached this device: sender's checks move from sent to delivered
+            try { Hub.client.markDelivered(messageId) } catch (e: Exception) {
+                Log.w(TAG, "delivered ack failed for $messageId", e)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "could not render push for message $messageId", e)
         }
