@@ -53,7 +53,8 @@ public object Push {
         scope.launch {
             try {
                 val vapid = Hub.client.vapidPublicKey()
-                up.register(context, "", vapid)
+                // named: the third positional parameter is messageForDistributor, not vapid
+                up.register(context, instance = "", vapid = vapid)
             } catch (e: Exception) {
                 Log.w(TAG, "push register failed (no session yet?)", e)
                 // endpoint callbacks re-register on the next start
@@ -115,7 +116,7 @@ public object Push {
     private suspend fun reRegister() {
         if (!Hub.store.hasSession()) return
         val vapid = Hub.client.vapidPublicKey()
-        org.unifiedpush.android.connector.UnifiedPush.register(Hub.ctx, "", vapid)
+        org.unifiedpush.android.connector.UnifiedPush.register(Hub.ctx, instance = "", vapid = vapid)
     }
 
     /**
