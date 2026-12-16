@@ -3,6 +3,7 @@ package com.gochathub.gochathubclient.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.cometchat.uikit.core.hub.EmailDigest
 import com.cometchat.uikit.core.hub.Hub
+import com.cometchat.uikit.core.hub.HubApiException
 import com.cometchat.uikit.core.hub.Preferences
 import com.cometchat.uikit.core.hub.SetNotificationModeRequest
 import com.cometchat.uikit.core.hub.UpdatePreferencesDto
@@ -48,10 +51,13 @@ import kotlinx.coroutines.launch
 public fun SettingsScreen(onBackPress: () -> Unit) {
     var prefs by remember { mutableStateOf<Preferences?>(null) }
     var mode by remember { mutableStateOf("mentions") }
+    var digest by remember { mutableStateOf<EmailDigest?>(null) }
+    var digestError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         try { prefs = Hub.client.preferences() } catch (_: Exception) { }
+        try { digest = Hub.client.emailDigest() } catch (_: Exception) { }
         try {
             // "" room_id is the user default row; none stored yet means the server default.
             Hub.client.notificationModes().firstOrNull { it.roomId == "" }?.let { mode = it.mode }
@@ -156,6 +162,53 @@ public fun SettingsScreen(onBackPress: () -> Unit) {
                         },
                         label = { Text(notifyLabel(option), style = MaterialTheme.typography.labelMedium) }
                     )
+                }
+            }
+
+            val d = digest
+            if (d != null && (d.available || d.delayMinutes != null)) {
+                SectionLabel("Email about unread messages")
+                val note = when {
+                    d.email.isEmpty() -> "Add an email address to your account first."
+                    d.disabledReason == "bounced" -> "Turned off: an email to your address bounced."
+                    d.disabledReason == "suppressed" -> "Turned off: our email was marked as spam or blocked."
+                    d.disabledReason.isNotEmpty() -> "Turned off: the mail service rejected your address."
+                    d.delayMinutes != null && !d.confirmed ->
+                        "Check ${d.email} and confirm. To resend, choose Off, then pick a time again."
+                    else -> "Sent when a message stays unread. No message text is included."
+                }
+                Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // a disabled setting shows as Off so that picking a time restarts it
+                val selected = d.delayMinutes.takeIf { d.disabledReason.isEmpty() }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp)
+                ) {
+                    listOf(null, 5, 15, 30, 60).forEach { option ->
+                        FilterChip(
+                            selected = selected == option,
+                            enabled = d.email.isNotEmpty(),
+                            onClick = {
+                                // re-selecting a pending choice must not send another email
+                                if (option != null && option == selected) return@FilterChip
+                                digestError = ""
+                                scope.launch {
+                                    try { digest = Hub.client.setEmailDigest(option) }
+                                    catch (e: Exception) {
+                                        digestError = (e as? HubApiException)?.message ?: "Could not save"
+                                        // a failed send still resets the server setting
+                                        try { digest = Hub.client.emailDigest() } catch (_: Exception) { }
+                                    }
+                                }
+                            },
+                            label = {
+                                Text(if (option == null) "Off" else "$option min", style = MaterialTheme.typography.labelMedium)
+                            }
+                        )
+                    }
+                }
+                if (digestError.isNotEmpty()) {
+                    Text(digestError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         }

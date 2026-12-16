@@ -191,6 +191,12 @@ public class HubClient(store: HubSession, http: OkHttpClient = OkHttpClient()) {
         send("POST", "/users/me/notifications", JSON.encodeToString(SetNotificationModeRequest.serializer(), body))
     }
 
+    public suspend fun emailDigest(): EmailDigest = get("/users/me/email-digest", EmailDigest.serializer())
+
+    /** null turns it off. Hand-built body: JSON omits nulls and the field is required. */
+    public suspend fun setEmailDigest(delayMinutes: Int?): EmailDigest =
+        send("PUT", "/users/me/email-digest", """{"delay_minutes":$delayMinutes}""", EmailDigest.serializer())
+
     // ---------- contacts ----------
 
     public suspend fun contacts(): List<ContactDto> = get("/contacts", ListSerializer(ContactDto.serializer()))

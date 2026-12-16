@@ -153,6 +153,16 @@ public data class NotificationModeDto(
     val mode: String
 )
 
+/** Email about unread messages; delayMinutes null = off. */
+@Serializable
+public data class EmailDigest(
+    @SerialName("delay_minutes") val delayMinutes: Int? = null,
+    val email: String = "",
+    val confirmed: Boolean = false,
+    @SerialName("disabled_reason") val disabledReason: String = "",
+    val available: Boolean = false
+)
+
 @Serializable
 public data class UploadSessionDto(
     val attachment: AttachmentDto,
